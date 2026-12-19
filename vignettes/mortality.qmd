@@ -1,0 +1,532 @@
+---
+title: "Firearm mortality and state firearm legislation, 2014–2024"
+author: "Ruoqi Xiao"
+date: 2026-12-18
+bibliography: refs.bib
+vignette: >
+  %\VignetteIndexEntry{Firearm mortality and state firearm legislation, 2014-2024}
+  %\VignetteEngine{quarto::html}
+  %\VignetteEncoding{UTF-8}
+format:
+  html:
+    code-fold: true
+    code-summary: "Show code"
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(message = FALSE, warning = FALSE, fig.width = 8, fig.height = 5)
+library(finalproject)
+library(ggplot2)
+library(nlme)
+data("gunleg", package = "finalproject")
+data("cdcfiremort", package = "finalproject")
+data("cdcmurd", package = "finalproject")
+pct <- function(x) paste0(round(100 * x), "%")
+f2 <- function(x) formatC(x, format = "f", digits = 2)
+ci_txt <- function(x) paste0(f2(x[1]), " to ", f2(x[2]))
+```
+
+```{r build-data, include = FALSE}
+# harmonize state identifiers: cdcfiremort uses full names, cdcmurd postal codes
+to_abb <- function(x) {
+  ifelse(x %in% c("District of Columbia", "DC"), "DC",
+         ifelse(nchar(x) == 2, x, state.abb[match(x, state.name)]))
+}
+fire <- data.frame(abb = to_abb(cdcfiremort$Location), year = cdcfiremort$YEAR,
+                   fire_rate = cdcfiremort$Death.Rate, fire_deaths = cdcfiremort$Deaths.)
+hom <- data.frame(abb = to_abb(cdcmurd$Location), year = cdcmurd$YEAR,
+                  hom_rate = cdcmurd$Death.Rate, hom_deaths = cdcmurd$Deaths)
+mort <- merge(fire, hom, by = c("abb", "year"))
+
+# exposures from the legislation vignette (state law only)
+laws <- restrictiveness_panel(gunleg, c(2005, 2013:2024))
+lagged <- laws[, c("abb", "year", "net_index")]
+lagged$year <- lagged$year + 1
+names(lagged)[3] <- "net_index_lag"
+d <- merge(mort, laws[, c("abb", "state", "year", "net_index")], by = c("abb", "year"))
+d <- merge(d, lagged, by = c("abb", "year"), all.x = TRUE)
+d$region <- state_region(d$abb)
+d$division <- as.character(state.division)[match(d$abb, state.abb)]
+d$division[d$abb == "DC"] <- "South Atlantic"
+base <- subset(d, year == 2005)[, c("abb", "fire_rate")]
+names(base)[2] <- "base_rate"
+d <- merge(d, base, by = "abb")
+
+main <- subset(d, year >= 2014)
+r2024 <- subset(main, year == 2024)
+```
+
+```{r models, include = FALSE}
+# multivariable regression
+m_crude <- lm(fire_rate ~ net_index, data = main)
+m_adj <- lm(fire_rate ~ net_index + factor(year) + region + base_rate, data = main)
+b_crude <- coef(m_crude)["net_index"]
+b_adj <- coef(m_adj)["net_index"]
+
+# hierarchical models: states nested in census divisions
+h_adj <- lme(fire_rate ~ net_index + factor(year) + region + base_rate,
+             random = ~ 1 | division/abb, data = main)
+h_tab <- summary(h_adj)$tTable
+b_h <- h_tab["net_index", "Value"]
+ci_h <- b_h + c(-1, 1) * qnorm(0.975) * h_tab["net_index", "Std.Error"]
+
+st_mean <- aggregate(net_index ~ abb, main, mean)
+names(st_mean)[2] <- "net_mean"
+main <- merge(main, st_mean, by = "abb")
+main$net_within <- main$net_index - main$net_mean
+h_wb <- lme(fire_rate ~ net_mean + net_within + factor(year) + region,
+            random = ~ 1 | division/abb, data = main)
+wb_tab <- summary(h_wb)$tTable
+
+h_hom <- lme(hom_rate ~ net_index + factor(year) + region,
+             random = ~ 1 | division/abb, data = main, na.action = na.omit)
+hom_tab <- summary(h_hom)$tTable
+h_lag <- lme(fire_rate ~ net_index_lag + factor(year) + region + base_rate,
+             random = ~ 1 | division/abb, data = main)
+lag_tab <- summary(h_lag)$tTable
+
+# state-level (cluster) bootstrap for the adjusted regression coefficient
+set.seed(260)
+states <- unique(main$abb)
+boot_adj <- replicate(1000, {
+  s <- sample(states, replace = TRUE)
+  bd <- do.call(rbind, lapply(s, function(a) main[main$abb == a, ]))
+  coef(lm(fire_rate ~ net_index + factor(year) + region + base_rate, data = bd))["net_index"]
+})
+ci_boot_adj <- quantile(boot_adj, c(0.025, 0.975))
+
+# sensitivity: PC1 legislative-profile score instead of the net index.
+# Each year's state x law-class matrix is projected onto the 2024 components
+# from the legislation vignette, so scores are on a common scale.
+m24 <- law_class_matrix(gunleg, 2024)
+m24 <- m24[, apply(m24, 2, var) > 0]
+pca24 <- prcomp(m24, scale. = TRUE)
+pc1_panel <- do.call(rbind, lapply(2014:2024, function(y) {
+  m <- law_class_matrix(gunleg, y)[, colnames(m24)]
+  z <- scale(m, center = pca24$center, scale = pca24$scale)
+  data.frame(abb = rownames(m), year = y, pc1 = as.vector(z %*% pca24$rotation[, 1]))
+}))
+main <- merge(main, pc1_panel, by = c("abb", "year"))
+main$net_index_sd <- main$net_index / sd(main$net_index)
+main$pc1_sd <- main$pc1 / sd(main$pc1)
+h_sd <- lme(fire_rate ~ net_index_sd + factor(year) + region + base_rate,
+            random = ~ 1 | division/abb, data = main)
+h_pc1 <- lme(fire_rate ~ pc1_sd + factor(year) + region + base_rate,
+             random = ~ 1 | division/abb, data = main)
+sd_tab <- summary(h_sd)$tTable
+pc1_tab <- summary(h_pc1)$tTable
+
+# sensitivity: drop law records flagged in Discrepancies or Effective.Date.Note
+clean_laws <- subset(gunleg, Discrepancies == "" & Effective.Date.Note == "")
+n_dropped <- nrow(gunleg) - nrow(clean_laws)
+clean_panel <- restrictiveness_panel(clean_laws, 2014:2024)
+names(clean_panel)[names(clean_panel) == "net_index"] <- "net_index_clean"
+main <- merge(main, clean_panel[, c("abb", "year", "net_index_clean")], by = c("abb", "year"))
+h_clean <- lme(fire_rate ~ net_index_clean + factor(year) + region + base_rate,
+               random = ~ 1 | division/abb, data = main)
+clean_tab <- summary(h_clean)$tTable
+```
+
+```{r did-data, include = FALSE}
+# permitless concealed carry: first year the provision took effect in each state
+pl <- subset(gunleg, Law.Class.Subtype == "shall issue (permit not required)")
+adopt <- aggregate(Effective.Date.Year ~ State.Postal.Abbreviation, pl, min)
+names(adopt) <- c("abb", "adopt_year")
+early <- adopt$abb[adopt$adopt_year < 2015]
+late <- adopt$abb[adopt$adopt_year > 2023]
+did <- merge(main, adopt, by = "abb", all.x = TRUE)
+did <- subset(did, is.na(adopt_year) | (adopt_year >= 2015 & adopt_year <= 2023))
+did$treated <- !is.na(did$adopt_year)
+did$post <- did$treated & did$year > did$adopt_year
+n_treat <- length(unique(did$abb[did$treated]))
+n_ctrl <- length(unique(did$abb[!did$treated]))
+
+twfe <- function(dd, outcome = "fire_rate") {
+  fit <- lm(reformulate(c("post", "factor(abb)", "factor(year)"), outcome), data = dd)
+  unname(coef(fit)["postTRUE"])
+}
+did_est <- twfe(did)
+did_hom <- twfe(did, "hom_rate")
+
+did_states <- unique(did$abb)
+boot_did <- replicate(1000, {
+  s <- sample(did_states, replace = TRUE)
+  bd <- do.call(rbind, lapply(seq_along(s), function(i) {
+    x <- did[did$abb == s[i], ]
+    x$abb <- paste0(x$abb, "_", i)   # resampled copies are separate clusters
+    x
+  }))
+  twfe(bd)
+})
+ci_did <- quantile(boot_did, c(0.025, 0.975), na.rm = TRUE)
+
+state_adopt <- tapply(did$adopt_year, did$abb, function(x) x[1])
+perm_did <- replicate(1000, {
+  a <- setNames(sample(unname(state_adopt)), names(state_adopt))
+  pd <- did
+  pd$adopt_year <- a[pd$abb]
+  pd$post <- !is.na(pd$adopt_year) & pd$year > pd$adopt_year
+  twfe(pd)
+})
+p_perm <- mean(abs(perm_did) >= abs(did_est))
+```
+
+## Abstract
+
+Firearms have caused more than 40,000 deaths a year in the United States
+since 2020, and in 2024 state firearm death rates ranged from
+`r min(r2024$fire_rate)` to `r max(r2024$fire_rate)` per 100,000. This vignette asks whether states with more
+restrictive firearm laws have lower firearm mortality. It links CDC age-adjusted
+firearm death rates for 51 jurisdictions, 2014–2024 [@nchs2025firearm], to the
+net restrictiveness index built from the RAND State Firearm Law Database in the
+companion vignette. States with more restrictive laws had markedly lower firearm
+death rates. After adjustment for year, census region and each state's 2005
+firearm death rate, each additional net restrictive provision was associated
+with `r f2(abs(b_adj))` fewer firearm deaths per 100,000 (state-level bootstrap
+95% CI `r ci_txt(sort(abs(ci_boot_adj)))` fewer). A hierarchical model with
+states nested in census divisions gave a similar estimate
+(`r f2(b_h)` per provision). Most of the association reflects stable
+differences between states. Within a state, increases in restrictiveness over
+time went with a smaller decline (`r f2(wb_tab["net_within", "Value"])` per
+provision). Restrictiveness was not associated with all-cause homicide rates
+[@nchs2025homicide], which suggests that the association runs mainly through
+non-homicide (largely suicide) firearm deaths. A difference-in-differences
+comparison of the `r n_treat` states that adopted permitless concealed carry in
+2015–2023 found an estimated change of `r sprintf("%+.2f", did_est)` deaths per
+100,000, but the bootstrap interval included zero, and adopting states were
+already diverging before adoption. These are ecological, observational
+associations, not causal effects.
+
+## Motivation and objectives
+
+Gun policy is one of the most debated areas of US public health, and the
+evidence base is uneven. RAND's review of the research found the strongest
+evidence for some policies and limited or inconclusive evidence for many others
+[@rand2024science]. This project uses publicly available state data to ask a
+simpler descriptive question: **among US states, is a more restrictive
+firearm-law environment associated with a lower firearm death rate?** The
+objectives are to
+
+1. document the provenance of the CDC mortality data and describe state firearm
+   mortality, 2014–2024;
+2. estimate the association between legal restrictiveness and firearm mortality
+   with regression and hierarchical models, adjusting for confounders chosen in
+   advance;
+3. examine one specific policy change, the adoption of permitless concealed
+   carry, as a treatment effect using difference-in-differences; and
+4. quantify uncertainty with resampling (bootstrap and permutation tests).
+
+## Data provenance
+
+**Outcome data.** `cdcfiremort` and `cdcmurd` come from the National Center for
+Health Statistics *Stats of the States* pages for firearm mortality
+[@nchs2025firearm] and homicide mortality [@nchs2025homicide]. NCHS draws them
+from the National Vital Statistics System via CDC WONDER. Both report the
+**age-adjusted death rate per 100,000 total population** and the number of
+deaths for each state and the District of Columbia. Age adjustment removes
+differences due to states' age structure, so rates can be compared across
+states.
+
+**What each outcome measures.** Firearm mortality counts deaths from any firearm
+injury: suicide, homicide, unintentional, legal intervention and undetermined
+intent. Homicide mortality counts homicides by any means, not only those
+involving firearms. The two overlap but neither contains the other.
+
+**Coverage and gaps.**
+
+- Both files contain 2005 and 2014–2024, so **2006–2013 are missing**. The
+  analysis uses the continuous 2014–2024 panel
+  (`r nrow(main)` state-years), with 2005 as a pre-period baseline.
+- `r sum(is.na(cdcmurd$Death.Rate))` homicide rates are blank. NCHS does not
+  show rates that fail its reliability standards. The blank rates come from
+  small states (`r paste(sort(unique(cdcmurd$Location[is.na(cdcmurd$Death.Rate)])), collapse = ", ")`)
+  with `r min(cdcmurd$Deaths[is.na(cdcmurd$Death.Rate)])`–`r max(cdcmurd$Deaths[is.na(cdcmurd$Death.Rate)])`
+  homicides. These state-years are left out of the homicide models, not imputed.
+  The firearm file has no missing rates.
+- `cdcfiremort` names states in full and `cdcmurd` uses postal codes; both are
+  converted to postal codes before merging. All `r nrow(mort)` state-years
+  matched.
+
+**Exposure data.** The net restrictiveness index comes from the RAND database
+[@rand2026database]. It is computed with the package function
+`restrictiveness_panel()` exactly as described in the legislation vignette:
+state laws only, with federal provisions and repeals excluded.
+
+## Descriptive statistics
+
+```{r national-trend, fig.height = 4}
+nat <- aggregate(fire_deaths ~ year, d, sum)
+ggplot(nat, aes(year, fire_deaths)) +
+  geom_line(colour = "#0072B2") + geom_point(colour = "#0072B2") +
+  scale_y_continuous(labels = scales::comma, limits = c(0, NA)) +
+  labs(x = NULL, y = "Firearm deaths",
+       title = "Total firearm deaths, 50 states + DC (2006–2013 not in the data)") +
+  theme_minimal()
+```
+
+Total firearm deaths rose from `r scales::comma(nat$fire_deaths[nat$year == 2014])`
+in 2014 to a peak of `r scales::comma(max(nat$fire_deaths))` in
+`r nat$year[which.max(nat$fire_deaths)]`, then fell to
+`r scales::comma(nat$fire_deaths[nat$year == 2024])` in 2024.
+
+```{r region-ci}
+ci_tab <- do.call(rbind, lapply(split(r2024, r2024$region), function(x) {
+  tt <- t.test(x$fire_rate)
+  data.frame(region = x$region[1], states = nrow(x), mean_rate = round(mean(x$fire_rate), 1),
+             ci_low = round(tt$conf.int[1], 1), ci_high = round(tt$conf.int[2], 1),
+             median_index = median(x$net_index))
+}))
+knitr::kable(ci_tab, row.names = FALSE,
+  col.names = c("Census region", "States", "Mean firearm death rate", "95% CI low",
+                "95% CI high", "Median net index"),
+  caption = "Firearm death rate per 100,000 by region in 2024 (unweighted mean of states, t-based 95% CI)")
+```
+
+Firearm mortality is lowest in the Northeast, the region with by far the most
+restrictive laws, and highest in the South. The Northeast's 95% interval does
+not overlap with the South's or the West's.
+
+```{r fire-vs-hom, fig.height = 5}
+ggplot(main, aes(hom_rate, fire_rate, colour = region)) +
+  geom_point(alpha = 0.6) +
+  geom_abline(linetype = 2, colour = "grey50") +
+  labs(x = "Homicide death rate (all means) per 100,000",
+       y = "Firearm death rate per 100,000", colour = "Census region",
+       title = "Firearm vs. homicide mortality, state-years 2014–2024",
+       subtitle = "Dashed line: equal rates") +
+  theme_minimal()
+```
+
+The two outcomes are correlated (r =
+`r round(cor(main$fire_rate, main$hom_rate, use = "complete.obs"), 2)`), but
+firearm death rates are higher than homicide rates in
+`r pct(mean(main$fire_rate > main$hom_rate, na.rm = TRUE))` of state-years.
+Most of the excess is likely firearm suicide, which these data do not separate
+out.
+
+## Restrictiveness and mortality (smoothing)
+
+```{r scatter-smooth, fig.height = 5.5}
+sp <- ggplot(main, aes(net_index, fire_rate)) +
+  geom_point(aes(colour = region, text = paste0(state, " ", year)), alpha = 0.55) +
+  geom_smooth(method = "loess", span = 0.75, colour = "black", se = TRUE) +
+  labs(x = "Net restrictiveness index (state law)", y = "Firearm death rate per 100,000",
+       colour = "Census region",
+       title = "Firearm mortality vs. legal restrictiveness, 2014–2024 (loess fit)") +
+  theme_minimal()
+plotly::ggplotly(sp, tooltip = c("text", "x", "y"))
+```
+
+The loess curve is roughly flat among the least restrictive states (index
+below about 5, rates around 16–18 per 100,000). It then declines steadily, to
+about 7 per 100,000 at an index of 40. A straight line is therefore only a
+rough summary of the relationship. In 2024 alone the correlation
+between index and rate was `r round(cor(r2024$net_index, r2024$fire_rate), 2)`.
+
+```{r region-trend, fig.height = 4.5}
+ggplot(main, aes(year, fire_rate, colour = region)) +
+  geom_line(aes(group = abb), alpha = 0.15) +
+  geom_smooth(method = "loess", span = 0.6, se = FALSE, linewidth = 1.2) +
+  labs(x = NULL, y = "Firearm death rate per 100,000", colour = "Census region",
+       title = "State trajectories and loess trend by region, 2014–2024") +
+  theme_minimal()
+```
+
+All regions show the national rise to 2021 and decline afterwards, so year
+effects must be part of any model.
+
+## Regression and hierarchical models
+
+The confounders were chosen before looking at associations (see the proposal):
+**calendar year** for national shocks such as the 2020–2021 surge, **census
+region** as a proxy for differences in culture, rurality and gun ownership, and
+the **2005 firearm death rate** for a state's baseline level, which may also
+drive legislation (reverse causation).
+
+```{r model-table}
+row <- function(label, est, lo, hi, n) {
+  data.frame(Model = label, Estimate = f2(est), `95% CI` = paste0(f2(lo), " to ", f2(hi)),
+             `State-years` = n, check.names = FALSE)
+}
+ci_lm <- function(m, term) confint(m)[term, ]
+ci_lme <- function(tab, term) tab[term, "Value"] + c(-1, 1) * qnorm(0.975) * tab[term, "Std.Error"]
+res <- rbind(
+  row("Linear, unadjusted", b_crude, ci_lm(m_crude, "net_index")[1], ci_lm(m_crude, "net_index")[2], nobs(m_crude)),
+  row("Linear, adjusted (year, region, 2005 rate)", b_adj, ci_lm(m_adj, "net_index")[1], ci_lm(m_adj, "net_index")[2], nobs(m_adj)),
+  row("  same, state-level bootstrap CI", b_adj, ci_boot_adj[1], ci_boot_adj[2], nobs(m_adj)),
+  row("Hierarchical, adjusted (states in divisions)", b_h, ci_h[1], ci_h[2], nrow(main)),
+  row("Hierarchical: between-state component", wb_tab["net_mean", "Value"],
+      ci_lme(wb_tab, "net_mean")[1], ci_lme(wb_tab, "net_mean")[2], nrow(main)),
+  row("Hierarchical: within-state component", wb_tab["net_within", "Value"],
+      ci_lme(wb_tab, "net_within")[1], ci_lme(wb_tab, "net_within")[2], nrow(main)),
+  row("Sensitivity: index lagged one year", lag_tab["net_index_lag", "Value"],
+      ci_lme(lag_tab, "net_index_lag")[1], ci_lme(lag_tab, "net_index_lag")[2], nrow(main)),
+  row("Sensitivity: homicide outcome", hom_tab["net_index", "Value"],
+      ci_lme(hom_tab, "net_index")[1], ci_lme(hom_tab, "net_index")[2], h_hom$dims$N),
+  row("Sensitivity: flagged law records dropped", clean_tab["net_index_clean", "Value"],
+      ci_lme(clean_tab, "net_index_clean")[1], ci_lme(clean_tab, "net_index_clean")[2], nrow(main))
+)
+knitr::kable(res, row.names = FALSE,
+  caption = "Change in death rate per 100,000 for each additional net restrictive provision")
+```
+
+**Interpretation.**
+
+- *Pooled regression.* Unadjusted, each extra net restrictive provision goes
+  with `r f2(abs(b_crude))` fewer firearm deaths per 100,000. Adjustment for
+  year, region and baseline rate roughly halves this to `r f2(abs(b_adj))`. The
+  usual regression confidence interval treats all `r nobs(m_adj)` state-years
+  as independent, which they are not. The **state-level bootstrap** resamples
+  whole states and gives the more honest interval `r ci_txt(ci_boot_adj)`,
+  which still excludes zero. On this scale, the 20-point gap between a typical
+  Northeastern and a typical Southern state corresponds to about
+  `r round(20 * abs(b_adj), 1)` deaths per 100,000.
+- *Hierarchical model.* Random intercepts for states nested within census
+  divisions [@nlme] account for repeated measures on each state. The estimate,
+  `r f2(b_h)` (95% CI `r ci_txt(ci_h)`), is close to the pooled one. Most of
+  the residual variation is between states (state SD
+  `r round(as.numeric(VarCorr(h_adj)[4, "StdDev"]), 2)` vs. residual SD
+  `r round(h_adj$sigma, 2)`).
+- *Within vs. between.* Splitting the index into each state's average and its
+  year-to-year deviation shows that the **between-state** association
+  (`r f2(wb_tab["net_mean", "Value"])`) is stronger than the **within-state**
+  one (`r f2(wb_tab["net_within", "Value"])`). Cross-sectional comparisons are
+  the most vulnerable to confounding by unmeasured state characteristics. The
+  smaller within-state estimate, which compares each state with itself, is the
+  more conservative figure.
+- *Sensitivity.* Lagging the index by one year changes little. For **all-cause
+  homicide** the association is near zero
+  (`r f2(hom_tab["net_index", "Value"])`), so the link between restrictive law
+  and lower firearm mortality does not appear to run through homicide.
+- *Flagged law records.* Dropping the `r n_dropped` RAND records that carry a
+  discrepancy or effective-date note and rebuilding the index gives
+  `r f2(clean_tab["net_index_clean", "Value"])` per provision, close to the
+  main estimate.
+
+**Index or legislative profile?** The legislation vignette found that the
+first principal component (PC1) of the state × law-class matrix tracks the net
+index closely. As a check, each year's matrix was projected onto the 2024
+components to give a PC1 score for every state-year, and the hierarchical model
+was refitted with that score in place of the index. To make the two exposures
+comparable, both are scaled to one standard deviation.
+
+```{r pc1-table}
+pc1_res <- rbind(
+  row("Net restrictiveness index (per 1 SD)", sd_tab["net_index_sd", "Value"],
+      ci_lme(sd_tab, "net_index_sd")[1], ci_lme(sd_tab, "net_index_sd")[2], nrow(main)),
+  row("PC1 legislative-profile score (per 1 SD)", pc1_tab["pc1_sd", "Value"],
+      ci_lme(pc1_tab, "pc1_sd")[1], ci_lme(pc1_tab, "pc1_sd")[2], nrow(main))
+)
+knitr::kable(pc1_res, row.names = FALSE,
+  caption = "Hierarchical model, adjusted: change in firearm death rate per 100,000 for a one-SD more restrictive exposure")
+```
+
+A one-SD more restrictive legal environment goes with
+`r f2(abs(sd_tab["net_index_sd", "Value"]))` fewer firearm deaths per 100,000
+using the index and `r f2(abs(pc1_tab["pc1_sd", "Value"]))` fewer using PC1
+(correlation between the two exposures across state-years:
+`r round(cor(main$net_index, main$pc1), 2)`). Weighting law classes by the data
+rather than counting provisions equally does not change the conclusion.
+
+## A treatment effect: permitless concealed carry
+
+Between 2015 and 2023, `r n_treat` states adopted **permitless concealed
+carry**, a major permissive change. We compare them with the `r n_ctrl`
+jurisdictions that had not adopted it by 2024 using a two-way fixed-effects
+**difference-in-differences** model:
+
+$$\text{rate}_{st} = \alpha_s + \gamma_t + \beta \cdot \text{post}_{st} + \varepsilon_{st},$$
+
+where $\alpha_s$ and $\gamma_t$ are state and year fixed effects, and
+$\text{post}_{st} = 1$ in the full calendar years after state $s$ adopted.
+States that adopted before 2015 (`r paste(early, collapse = ", ")`) have no
+pre-period in the data, and those that adopted in 2024
+(`r paste(late, collapse = ", ")`) have no post-period, so both groups are
+excluded.
+
+```{r event-plot, fig.height = 4.5}
+ctrl_mean <- aggregate(fire_rate ~ year, subset(did, !treated), mean)
+names(ctrl_mean)[2] <- "ctrl_rate"
+ev <- merge(subset(did, treated), ctrl_mean, by = "year")
+ev$event_time <- ev$year - ev$adopt_year
+ev$gap <- ev$fire_rate - ev$ctrl_rate
+ev_sum <- aggregate(gap ~ event_time, ev, function(x) c(mean = mean(x), n = length(x)))
+ev_sum <- data.frame(event_time = ev_sum$event_time, gap = ev_sum$gap[, "mean"], n = ev_sum$gap[, "n"])
+ev_sum <- subset(ev_sum, n >= 5)
+ggplot(ev_sum, aes(event_time, gap)) +
+  geom_vline(xintercept = 0.5, linetype = 2, colour = "grey50") +
+  geom_line(colour = "#D55E00") + geom_point(aes(size = n), colour = "#D55E00") +
+  labs(x = "Years relative to adoption of permitless carry",
+       y = "Adopters minus non-adopters\n(deaths per 100,000)", size = "States",
+       title = "Gap in firearm mortality around adoption (event times with at least 5 states)") +
+  theme_minimal()
+```
+
+```{r did-table}
+did_res <- data.frame(
+  Outcome = c("Firearm death rate", "Homicide rate (all means)"),
+  Estimate = f2(c(did_est, did_hom)),
+  `95% CI (state bootstrap)` = c(ci_txt(ci_did), "—"),
+  `Permutation p-value` = c(formatC(p_perm, format = "f", digits = 3), "—"),
+  check.names = FALSE
+)
+knitr::kable(did_res, row.names = FALSE,
+  caption = "Difference-in-differences estimate of adopting permitless carry (deaths per 100,000)")
+```
+
+**Interpretation.** The point estimate suggests firearm mortality rose by about
+`r f2(did_est)` deaths per 100,000 in adopting states relative to non-adopters.
+However, the state bootstrap interval (`r ci_txt(ci_did)`) includes zero. The
+**permutation test**, which reassigns the observed adoption years to randomly
+chosen states 1,000 times, gives p = `r formatC(p_perm, format = "f", digits = 3)`.
+The event plot also shows that adopting states already had higher rates and
+that the gap was **widening before adoption**. This violates the
+parallel-trends assumption behind difference-in-differences. Staggered adoption
+with effects that vary over time can also bias two-way fixed-effects
+estimates. We therefore read this analysis as **inconclusive** about permitless
+carry. RAND's review covers concealed-carry laws in detail (its chapter 18),
+drawing on studies with far longer follow-up and richer controls than this
+simple design [@rand2024science].
+
+## Findings
+
+1. Firearm mortality differs widely across states and is strongly and inversely
+   associated with how restrictive state firearm law is.
+2. The association survives adjustment for year, region and baseline mortality,
+   and resampling whole states. It is mostly a between-state difference, and
+   the within-state association is smaller but still negative.
+3. Restrictiveness is not associated with all-cause homicide. This is
+   consistent with the restrictive-law association acting mainly on firearm
+   suicide, although these data cannot split firearm deaths by intent.
+4. For one specific permissive policy, permitless carry, the data cannot
+   separate a policy effect from pre-existing divergence between adopting and
+   non-adopting states.
+
+## Limitations
+
+- **Ecological, observational design.** These are state-level associations.
+  They do not describe individual risk, and they are not causal effects.
+- **Unmeasured confounding.** Household gun ownership, rurality, poverty and
+  policing differ between states and are not in the package data. Census
+  region and baseline mortality are only partial proxies. Gun ownership in
+  particular may drive both legislation and mortality.
+- **Reverse causation.** States with high firearm mortality may pass different
+  laws than states with low mortality. Adjusting for the 2005 rate and lagging
+  the exposure reduce this concern but cannot remove it.
+- **Exposure measurement.** The net index counts provisions without weighting
+  their strength or enforcement (see the legislation vignette).
+- **Outcome detail.** CDC state pages give overall rates only, without intent,
+  age, sex or race strata. The homicide outcome includes non-firearm homicides,
+  and `r sum(is.na(cdcmurd$Death.Rate))` small-state homicide rates are
+  suppressed.
+- **Missing years.** The 2006–2013 gap limits the study of laws passed in those
+  years, and the difference-in-differences relies on at most nine years of
+  follow-up.
+
+## References
+
+::: {#refs}
+:::
+
+This analysis used R [@rcore] with ggplot2 [@ggplot2], plotly [@plotly] and
+nlme [@nlme].

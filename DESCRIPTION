@@ -1,20 +1,25 @@
 Package: finalproject
-Title: Exploring Public Health Datasets for BST260
-Version: 0.0.2
+Title: State Firearm Legislation and Firearm Mortality in the United States
+Version: 0.1.0
 Authors@R:
     person(given = "Ruoqi",
            family = "Xiao",
            role = c("aut", "cre"),
            email = "ruoqi_xiao@hsph.harvard.edu",
            comment = c(ORCID = "0009-0002-7304-8999"))
-Description: This package collects public health datasets and the analyses
-    built on them for the BST260 final project at the Harvard T.H. Chan
-    School of Public Health. It documents the provenance of each dataset,
-    provides descriptive statistics on the variables of interest, and states
-    the investigative objectives. Quarto vignettes report the findings and
-    limitations, and a pkgdown site presents them on GitHub Pages.
+Description: Links the RAND State Firearm Law Database to CDC age-adjusted
+    firearm and homicide mortality for the 50 US states and the District of
+    Columbia. Provides functions that convert the record of state law changes
+    into a state-year panel of laws in force, a net restrictiveness index and
+    state by law-class profiles. Two Quarto vignettes document data provenance,
+    describe trends in legislation and mortality, and estimate the association
+    between legal restrictiveness and firearm mortality with regression,
+    hierarchical, difference-in-differences and resampling methods. Prepared as
+    a final project for BST260 at the Harvard T.H. Chan School of Public Health.
 Depends: R (>= 4.5.0)
-Suggests: knitr, testthat, rmarkdown, pkgdown, quarto
+Imports: datasets
+Suggests: knitr, testthat, rmarkdown, pkgdown, quarto, ggplot2, plotly, DT,
+    scales, nlme
 License: Artistic-2.0
 VignetteBuilder: quarto
 Encoding: UTF-8

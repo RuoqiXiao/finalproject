@@ -5,14 +5,14 @@
 <meta charset="utf-8">
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-<title>Exploring Public Health Datasets for BST260 • finalproject</title>
+<title>State Firearm Legislation and Firearm Mortality in the United States • finalproject</title>
 <script src="deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <link href="deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
-<script src="deps/headroom-0.11.0/headroom.min.js"></script><script src="deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="deps/search-1.0.0/fuse.min.js"></script><script src="deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="pkgdown.js"></script><meta property="og:title" content="Exploring Public Health Datasets for BST260">
-<meta name="description" content="This package collects public health datasets and the analyses built on them for the BST260 final project at the Harvard T.H. Chan School of Public Health. It documents the provenance of each dataset, provides descriptive statistics on the variables of interest, and states the investigative objectives. Quarto vignettes report the findings and limitations, and a pkgdown site presents them on GitHub Pages.">
-<meta property="og:description" content="This package collects public health datasets and the analyses built on them for the BST260 final project at the Harvard T.H. Chan School of Public Health. It documents the provenance of each dataset, provides descriptive statistics on the variables of interest, and states the investigative objectives. Quarto vignettes report the findings and limitations, and a pkgdown site presents them on GitHub Pages.">
+<script src="deps/headroom-0.11.0/headroom.min.js"></script><script src="deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="deps/search-1.0.0/fuse.min.js"></script><script src="deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="pkgdown.js"></script><meta property="og:title" content="State Firearm Legislation and Firearm Mortality in the United States">
+<meta name="description" content="Links the RAND State Firearm Law Database to CDC age-adjusted firearm and homicide mortality for the 50 US states and the District of Columbia. Provides functions that convert the record of state law changes into a state-year panel of laws in force, a net restrictiveness index and state by law-class profiles. Two Quarto vignettes document data provenance, describe trends in legislation and mortality, and estimate the association between legal restrictiveness and firearm mortality with regression, hierarchical, difference-in-differences and resampling methods. Prepared as a final project for BST260 at the Harvard T.H. Chan School of Public Health.">
+<meta property="og:description" content="Links the RAND State Firearm Law Database to CDC age-adjusted firearm and homicide mortality for the 50 US states and the District of Columbia. Provides functions that convert the record of state law changes into a state-year panel of laws in force, a net restrictiveness index and state by law-class profiles. Two Quarto vignettes document data provenance, describe trends in legislation and mortality, and estimate the association between legal restrictiveness and firearm mortality with regression, hierarchical, difference-in-differences and resampling methods. Prepared as a final project for BST260 at the Harvard T.H. Chan School of Public Health.">
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -22,7 +22,7 @@
 
     <a class="navbar-brand me-2" href="index.html">finalproject</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.0.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -35,7 +35,9 @@
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
-<li><a class="dropdown-item" href="articles/proposal.html">Project proposal: State firearm legislation and firearm mortality in the USA</a></li>
+<li><a class="dropdown-item" href="articles/legislation.html">State firearm legislation in the USA, 1990–2024</a></li>
+    <li><a class="dropdown-item" href="articles/mortality.html">Firearm mortality and state firearm legislation, 2014–2024</a></li>
+    <li><a class="dropdown-item" href="articles/proposal.html">Project proposal: State firearm legislation and firearm mortality in the USA</a></li>
   </ul>
 </li>
       </ul>
@@ -54,10 +56,95 @@
   <main id="main" class="col-md-9"><div class="section level1">
 <div class="page-header"><h1 id="finalproject">finalproject<a class="anchor" aria-label="anchor" href="#finalproject"></a>
 </h1></div>
-<p>Instructions and template for projects for 2026 HSPH BST260</p>
-<p>Your project will be a working GitHub pages site that presents your interpretation of features of public health datasets.</p>
-<p>Please see <a href="https://vjcitn.github.io/bst260project-template/articles/instructions.html" class="external-link">instructions</a> to set up the infrastructure for your project and to learn about available datasets</p>
-<p>Please see <a href="https://vjcitn.github.io/bst260project-template/articles/stubs.html" class="external-link">project suggestion text</a> for some suggestions of how you might proceed with project work on selected datasets. More content will be added to this page in the near future.</p>
+<p><strong>State firearm legislation and firearm mortality in the United States</strong></p>
+<p><em>Ruoqi Xiao · BST260 Introduction to Data Science, Harvard T.H. Chan School of Public Health, Fall 2026</em></p>
+<p>Firearms have killed more than 40,000 people a year in the United States since 2020, and the risk depends heavily on where you live: in 2024 the age-adjusted firearm death rate ranged from 3.7 per 100,000 in the lowest state to 28 in the highest. Most US gun law is made by state legislatures. This project asks a simple question: <strong>are states with more restrictive firearm laws also states with fewer firearm deaths?</strong></p>
+<p>To answer it, I turned the RAND State Firearm Law Database, a record of 1,902 changes to state gun law, into a year-by-year measure of how restrictive each state’s laws are. I then linked that measure to CDC firearm and homicide mortality for all 50 states and the District of Columbia, 2014–2024.</p>
+<div class="float">
+<img src="reference/figures/README-mortality-vs-laws.png" alt="Scatter plot of 2024 firearm death rate against the net restrictiveness index for 50 states and DC; rates fall from about 20 per 100,000 in the least restrictive states to about 6 in the most restrictive."><div class="figcaption">Scatter plot of 2024 firearm death rate against the net restrictiveness index for 50 states and DC; rates fall from about 20 per 100,000 in the least restrictive states to about 6 in the most restrictive.</div>
+</div>
+<div class="section level2">
+<h2 id="main-findings">Main findings<a class="anchor" aria-label="anchor" href="#main-findings"></a>
+</h2>
+<ul>
+<li>
+<strong>State gun laws have diverged.</strong> Between 1990 and 2024 the average state’s net restrictiveness index (restrictive minus permissive provisions in force) tripled, from 4 to 12, but the gap between states doubled. By 2024 the median Northeastern state scored 24 and the median Southern state 4.</li>
+<li>
+<strong>One number captures most of the difference.</strong> A principal component analysis of 19 kinds of law found that a single “overall restrictiveness” dimension explains 40% of the variation between states and matches the simple index (r = 0.98).</li>
+<li>
+<strong>More restrictive states have lower firearm mortality.</strong> After adjusting for year, census region and each state’s 2005 death rate, each additional net restrictive provision was associated with 0.16 fewer firearm deaths per 100,000 (95% state-level bootstrap CI 0.07–0.22). A hierarchical model gave a similar result.</li>
+<li>
+<strong>The link is not with homicide.</strong> Restrictiveness was not associated with homicide rates, which suggests the association runs mainly through other firearm deaths, which nationally are mostly suicides.</li>
+<li>
+<strong>One policy, no clear answer.</strong> In the 23 states that adopted permitless concealed carry in 2015–2023, a difference-in-differences analysis found no change that could be distinguished from chance or from trends that were already under way.</li>
+</ul>
+<p>These are state-level, observational associations. They describe where firearm deaths are high and low, not the causal effect of any law.</p>
+<div class="float">
+<img src="reference/figures/README-legislation-trend.png" alt="Line chart of the net restrictiveness index by state, 1990 to 2024, with loess trends by census region; the Northeast and West rise while the South and North Central regions stay low."><div class="figcaption">Line chart of the net restrictiveness index by state, 1990 to 2024, with loess trends by census region; the Northeast and West rise while the South and North Central regions stay low.</div>
+</div>
+</div>
+<div class="section level2">
+<h2 id="explore-the-project">Explore the project<a class="anchor" aria-label="anchor" href="#explore-the-project"></a>
+</h2>
+<table class="table">
+<colgroup>
+<col width="50%">
+<col width="50%">
+</colgroup>
+<thead><tr>
+<th>Article</th>
+<th>What you will find</th>
+</tr></thead>
+<tbody>
+<tr>
+<td><a href="https://ruoqixiao.github.io/finalproject/articles/legislation.html"><strong>State firearm legislation in the USA, 1990–2024</strong></a></td>
+<td>Where the legislation data come from, how law changes become a state-year index, an interactive map and heatmap, loess trends by region, and a PCA of state legislative profiles</td>
+</tr>
+<tr>
+<td><a href="https://ruoqixiao.github.io/finalproject/articles/mortality.html"><strong>Firearm mortality and state firearm legislation, 2014–2024</strong></a></td>
+<td>Where the CDC data come from, regional comparisons with confidence intervals, regression and hierarchical models, a difference-in-differences study of permitless carry, and bootstrap and permutation inference</td>
+</tr>
+<tr>
+<td><a href="https://ruoqixiao.github.io/finalproject/articles/proposal.html">Project proposal</a></td>
+<td>The original research plan submitted to the BST260 teaching team</td>
+</tr>
+<tr>
+<td><a href="https://ruoqixiao.github.io/finalproject/reference/index.html">Function and data reference</a></td>
+<td>Documentation for the datasets and the helper functions used in the analyses</td>
+</tr>
+</tbody>
+</table>
+<p>Each article opens with an abstract. The R code is folded away; click <strong>Show code</strong> to see how any table or figure was made.</p>
+</div>
+<div class="section level2">
+<h2 id="data-sources">Data sources<a class="anchor" aria-label="anchor" href="#data-sources"></a>
+</h2>
+<ul>
+<li>
+<strong>RAND State Firearm Law Database</strong>: state firearm law changes, 1813–2025. RAND Corporation, <a href="https://doi.org/10.7249/TLA243-2-v4" class="external-link">doi:10.7249/TLA243-2-v4</a>.</li>
+<li>
+<strong>CDC/NCHS Stats of the States</strong>: age-adjusted <a href="https://www.cdc.gov/nchs/state-stats/deaths/firearms.html" class="external-link">firearm</a> and <a href="https://www.cdc.gov/nchs/state-stats/deaths/homicide.html" class="external-link">homicide</a> death rates by state, from the National Vital Statistics System.</li>
+<li>Background reading: RAND, <em>The Science of Gun Policy</em>, 4th ed. (2024), <a href="https://doi.org/10.7249/RRA243-9" class="external-link">doi:10.7249/RRA243-9</a>.</li>
+</ul>
+</div>
+<div class="section level2">
+<h2 id="use-the-package">Use the package<a class="anchor" aria-label="anchor" href="#use-the-package"></a>
+</h2>
+<div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="co"># install.packages("devtools")</span></span>
+<span><span class="fu">devtools</span><span class="fu">::</span><span class="fu"><a href="https://devtools.r-lib.org/reference/install-deprecated.html" class="external-link">install_github</a></span><span class="op">(</span><span class="st">"RuoqiXiao/finalproject"</span><span class="op">)</span></span>
+<span></span>
+<span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/RuoqiXiao/finalproject" class="external-link">finalproject</a></span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/utils/data.html" class="external-link">data</a></span><span class="op">(</span><span class="st">"gunleg"</span><span class="op">)</span></span>
+<span><span class="va">panel</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/restrictiveness_panel.html">restrictiveness_panel</a></span><span class="op">(</span><span class="va">gunleg</span>, years <span class="op">=</span> <span class="fl">2014</span><span class="op">:</span><span class="fl">2024</span><span class="op">)</span>  <span class="co"># state-year law index</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">panel</span><span class="op">)</span></span></code></pre></div>
+<p>The package also contains the CDC mortality data (<code>cdcfiremort</code>, <code>cdcmurd</code>) and a CDC waterborne disease outbreak dataset (<code>waterborne</code>) provided with the course template. The README figures are produced by <code>data-raw/readme-figures.R</code>.</p>
+</div>
+<div class="section level2">
+<h2 id="feedback">Feedback<a class="anchor" aria-label="anchor" href="#feedback"></a>
+</h2>
+<p>Questions and suggestions are welcome as <a href="https://github.com/RuoqiXiao/finalproject/issues" class="external-link">GitHub issues</a>.</p>
+</div>
 </div>
   </main><aside class="col-md-3"><div class="links">
 <h2 data-toc-skip>Links</h2>

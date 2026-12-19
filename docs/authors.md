@@ -10,14 +10,14 @@
 Source:
 [`DESCRIPTION`](https://github.com/RuoqiXiao/finalproject/blob/HEAD/DESCRIPTION)
 
-Xiao R (2026). *finalproject: Exploring Public Health Datasets for
-BST260*. R package version 0.0.2,
+Xiao R (2026). *finalproject: State Firearm Legislation and Firearm
+Mortality in the United States*. R package version 0.1.0,
 <https://github.com/RuoqiXiao/finalproject>.
 
     @Manual{,
-      title = {finalproject: Exploring Public Health Datasets for BST260},
+      title = {finalproject: State Firearm Legislation and Firearm Mortality in the United States},
       author = {Ruoqi Xiao},
       year = {2026},
-      note = {R package version 0.0.2},
+      note = {R package version 0.1.0},
       url = {https://github.com/RuoqiXiao/finalproject},
     }

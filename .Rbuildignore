@@ -1,0 +1,8 @@
+^data-raw$
+^docs$
+^_pkgdown\.yml$
+^LICENSE$
+^\.gitignore$
+^vignettes/\.quarto$
+^vignettes/.*_files$
+^vignettes/proposal\.qmd$

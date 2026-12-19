@@ -206,7 +206,8 @@ dataset. Each vignette draws on methods covered in BST260.
 ## Deliverables
 
 - An R package (`finalproject`) containing the data, documented helper
-  functions (for example `laws_in_effect()` and
-  `restrictiveness_index()`), and two Quarto analysis vignettes.
+  functions (for example
+  [`laws_in_effect()`](https://ruoqixiao.github.io/finalproject/reference/laws_in_effect.md)
+  and `restrictiveness_index()`), and two Quarto analysis vignettes.
 - A pkgdown site at <https://ruoqixiao.github.io/finalproject/>
   presenting the analyses, with this proposal under Articles.

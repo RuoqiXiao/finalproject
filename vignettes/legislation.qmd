@@ -1,0 +1,325 @@
+---
+title: "State firearm legislation in the USA, 1990–2024"
+author: "Ruoqi Xiao"
+date: 2026-12-18
+bibliography: refs.bib
+vignette: >
+  %\VignetteIndexEntry{State firearm legislation in the USA, 1990-2024}
+  %\VignetteEngine{quarto::html}
+  %\VignetteEncoding{UTF-8}
+format:
+  html:
+    code-fold: true
+    code-summary: "Show code"
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(message = FALSE, warning = FALSE, fig.width = 8, fig.height = 5)
+library(finalproject)
+library(ggplot2)
+data("gunleg", package = "finalproject")
+
+years <- 1990:2024
+panel <- restrictiveness_panel(gunleg, years)
+panel$region <- state_region(panel$abb)
+p1990 <- subset(panel, year == 1990)
+p2024 <- subset(panel, year == 2024)
+national <- aggregate(cbind(n_restrictive, n_permissive, net_index) ~ year, panel, mean)
+
+change <- merge(p1990[, c("abb", "net_index")], p2024[, c("abb", "net_index")],
+                by = "abb", suffixes = c("_1990", "_2024"))
+change$delta <- change$net_index_2024 - change$net_index_1990
+
+reg2024 <- aggregate(net_index ~ region, p2024, median)
+reg1990 <- aggregate(net_index ~ region, p1990, median)
+med_reg <- function(tab, r) tab$net_index[tab$region == r]
+
+m2024 <- law_class_matrix(gunleg, 2024)
+m2024 <- m2024[, apply(m2024, 2, var) > 0]
+pca <- prcomp(m2024, scale. = TRUE)
+ve <- summary(pca)$importance["Proportion of Variance", ]
+pc1_net_cor <- cor(pca$x[, "PC1"], p2024$net_index[match(rownames(m2024), p2024$abb)])
+
+pct <- function(x) paste0(round(100 * x), "%")
+```
+
+## Abstract
+
+Apart from the federal laws of the mid-1990s, nearly every firearm-law change
+recorded since 1990 was made by a state legislature, so the legal environment a
+resident lives in depends heavily on the state. This vignette turns the RAND State Firearm Law Database [@rand2026database]
+into a state-year measure of how restrictive each state's firearm laws are. The
+measure becomes the exposure for the mortality analysis in the companion
+vignette. Between 1990 and 2024 the average state's net restrictiveness index
+(restrictive minus permissive provisions in force) rose from
+`r round(national$net_index[national$year == 1990], 1)` to
+`r round(national$net_index[national$year == 2024], 1)`, and
+`r sum(change$delta > 0)` of 51 jurisdictions became more restrictive. States
+also grew apart: the standard deviation of the index doubled, from
+`r round(sd(p1990$net_index), 1)` to `r round(sd(p2024$net_index), 1)`. By 2024
+the median Northeastern state had an index of `r med_reg(reg2024, "Northeast")`,
+compared with `r med_reg(reg2024, "South")` in the South. A principal component
+analysis of 19 law classes shows that a single "overall restrictiveness"
+dimension explains `r pct(ve["PC1"])` of the variation between states and tracks
+the simple index almost perfectly (r = `r round(pc1_net_cor, 2)`). This supports
+using the index as a one-number summary of state firearm policy.
+
+## Motivation and objectives
+
+Firearm policy in the United States is largely set state by state. To ask
+whether stricter laws go with fewer firearm deaths, a central question in
+injury epidemiology and the subject of a large RAND evidence review
+[@rand2024science], we first need a defensible measure of how strict each
+state's laws are in each year. This vignette has three objectives:
+
+1. Document the provenance and structure of the RAND legislation data and the
+   decisions needed to use it.
+2. Convert the record of individual law changes into a state-year panel of laws
+   in force, and describe how state firearm policy changed between 1990 and
+   2024.
+3. Check whether a single restrictiveness index captures the main differences
+   between states, using dimension reduction.
+
+## Data provenance
+
+```{r provenance}
+n_fed <- sum(is_federal(gunleg))
+n_rep <- sum(gunleg$Type.of.Change == "Repeal")
+n_disc <- sum(gunleg$Discrepancies != "")
+```
+
+**Source.** The data come from the *RAND State Firearm Law Database*, first
+released by @cherney2018database and documented in its current version by
+@rand2026database. The BST260 instructor retrieved it from the RAND website and
+provided it in this package as `gunleg` (see `?gunleg`). RAND researchers
+compiled the database from state statutes. Each record quotes the statutory text
+it is based on (`Content`) and cites the statute (`Statutory.Citation`).
+
+**Unit of observation.** Each of the `r nrow(gunleg)` rows is one *change* to
+state law, not one law in force. A row gives the state, the law class
+(`r length(unique(gunleg$Law.Class))` classes such as background checks or
+concealed carry), a subtype, the direction of the change (`Effect`:
+Restrictive or Permissive), the type of change (Implement, Modify or Repeal),
+the date it took effect, and, if a later change replaced it, the date it was
+superseded. Effective dates run from `r min(gunleg$Effective.Date.Year)` to
+`r max(gunleg$Effective.Date.Year)` and cover all 50 states and the District of
+Columbia.
+
+**Decisions made before analysis.**
+
+- *Federal provisions.* RAND records `r n_fed` provisions of federal law, such as
+  the 1994 Brady Act background-check rules and the federal assault weapons ban
+  of 1994–2004, as a separate row in every state. They change all states at once
+  and say nothing about state choices, so they are excluded by default (helper
+  `is_federal()`).
+- *Repeals.* The `r n_rep` rows recording a repeal describe the absence of a law
+  from that date on. They are not counted as laws in force.
+- *Direction.* RAND's `Effect` field codes each provision as restrictive or
+  permissive. We use it as given. One record seems inconsistent: Texas's 2021
+  change to permitless concealed carry (`TX1051`) is coded *Restrictive*, while
+  the other 28 permitless-carry changes are coded *Permissive*. We keep RAND's
+  coding and note the issue.
+- *Flagged records.* `r n_disc` rows have an entry in `Discrepancies` and
+  `r sum(gunleg$Effective.Date.Note != "")` have a note on the effective date.
+  They are kept here and flagged for sensitivity analysis.
+
+## From law changes to a state-year panel
+
+A provision is **in force** in year *t* if it took effect in or before *t* and
+had not been superseded by *t*. The package function `laws_in_effect()`
+applies this rule, and `restrictiveness_panel()` repeats it for every state and
+year. For each state-year it counts the restrictive provisions
+(`n_restrictive`) and the permissive provisions (`n_permissive`) in force and
+forms the **net restrictiveness index** `net_index = n_restrictive - n_permissive`.
+
+```{r panel-example}
+#| echo: true
+panel <- restrictiveness_panel(gunleg, years = 1990:2024)
+panel$region <- state_region(panel$abb)
+head(subset(panel, abb == "TX"))
+```
+
+The result has `r nrow(panel)` state-years (51 jurisdictions × `r length(years)`
+years).
+
+## Descriptive statistics
+
+### Which kinds of law change are recorded?
+
+```{r class-table}
+state_changes <- subset(gunleg, !is_federal(gunleg))
+tab <- as.data.frame.matrix(table(state_changes$Law.Class, state_changes$Effect))
+tab$Total <- rowSums(tab)
+tab$`% restrictive` <- round(100 * tab$Restrictive / tab$Total)
+tab <- tab[order(-tab$Total), ]
+DT::datatable(tab, options = list(pageLength = 10), caption =
+  "State law changes in the RAND database, by law class and direction (federal provisions excluded)")
+```
+
+Most law classes are one-sided. Background checks, prohibited possessors,
+minimum age, child-access and waiting-period laws are almost always
+restrictive, while castle doctrine, preemption of local law and concealed-carry
+changes are mostly permissive. Concealed carry is the main area of permissive
+change. Its subtypes trace a sequence from prohibition to discretionary
+("may issue") and then mandatory ("shall issue") permits, and finally to
+permitless carry ("permit not required").
+
+### When did states change their laws?
+
+```{r changes-by-year, fig.height = 4}
+ch <- subset(state_changes, Effective.Date.Year %in% years)
+ch_year <- as.data.frame(table(year = ch$Effective.Date.Year, Effect = ch$Effect))
+ch_year$year <- as.integer(as.character(ch_year$year))
+ggplot(ch_year, aes(year, Freq, fill = Effect)) +
+  geom_col() +
+  scale_fill_manual(values = c(Permissive = "#E69F00", Restrictive = "#0072B2")) +
+  labs(x = NULL, y = "Number of state law changes",
+       title = "State firearm law changes taking effect each year, 1990–2024") +
+  theme_minimal()
+```
+
+Restrictive changes outnumber permissive ones in every decade. The busiest
+years were 1994 (`r sum(ch$Effective.Date.Year == 1994)` state changes), 2013
+(`r sum(ch$Effective.Date.Year == 2013)`) and 2018
+(`r sum(ch$Effective.Date.Year == 2018)`). Since 2013, restrictive changes have
+concentrated on prohibited possessors, background checks and untraceable
+("ghost") firearms.
+
+### How restrictive is each state now?
+
+```{r map-2024}
+plotly::plot_geo(p2024, locationmode = "USA-states") |>
+  plotly::add_trace(
+    z = ~net_index, locations = ~abb, type = "choropleth",
+    text = ~paste0(state, "<br>restrictive: ", n_restrictive,
+                   "<br>permissive: ", n_permissive),
+    colorscale = "Viridis", reversescale = TRUE,
+    colorbar = list(title = "Net index")
+  ) |>
+  plotly::layout(title = "Net restrictiveness index of state firearm law, 2024",
+                 geo = list(scope = "usa"))
+```
+
+In 2024 the index ranged from `r min(p2024$net_index)`
+(`r paste(p2024$state[p2024$net_index == min(p2024$net_index)], collapse = ", ")`)
+to `r max(p2024$net_index)`
+(`r paste(p2024$state[p2024$net_index == max(p2024$net_index)], collapse = ", ")`),
+with a median of `r median(p2024$net_index)`. The ten most restrictive
+jurisdictions were
+`r paste(rev(p2024$abb[order(p2024$net_index)])[1:10], collapse = ", ")`, mostly
+coastal states plus Illinois and DC. Of the 15 least restrictive,
+`r sum(state_region(p2024$abb[order(p2024$net_index)][1:15]) == "South")` are in
+the South and most of the rest are in the Plains and Mountain West.
+
+## Trends over time (smoothing)
+
+```{r smooth, fig.height = 5}
+ggplot(panel, aes(year, net_index, colour = region)) +
+  geom_line(aes(group = state), alpha = 0.15) +
+  geom_smooth(method = "loess", span = 0.5, se = TRUE, linewidth = 1.2) +
+  labs(x = NULL, y = "Net restrictiveness index", colour = "Census region",
+       title = "State trajectories (thin lines) and loess trend by region") +
+  theme_minimal()
+```
+
+The loess curves show that in 1990 the regions were close together (regional
+medians `r min(reg1990$net_index)`–`r max(reg1990$net_index)`). The Northeast
+pulled ahead during the 1990s and again after about 2016. The West rose steadily
+and faster after 2013. The South and North Central regions have changed little
+since 2000. Of the 51 jurisdictions, `r sum(change$delta > 0)` became more
+restrictive between 1990 and 2024, `r sum(change$delta == 0)` did not change and
+`r sum(change$delta < 0)` became less restrictive. The largest increases were in
+`r paste(head(change$abb[order(-change$delta)], 4), collapse = ", ")`.
+
+```{r heatmap, fig.height = 9}
+ord <- p2024$abb[order(p2024$net_index)]
+hp <- ggplot(panel, aes(year, factor(abb, levels = ord), fill = net_index,
+                        text = paste0(state, " ", year, ": ", net_index))) +
+  geom_tile() +
+  scale_fill_viridis_c(direction = -1, name = "Net index") +
+  labs(x = NULL, y = NULL,
+       title = "Net restrictiveness index by state and year (states ordered by 2024 value)") +
+  theme_minimal() + theme(axis.text.y = element_text(size = 6))
+plotly::ggplotly(hp, tooltip = "text")
+```
+
+## Legislative profiles (dimension reduction)
+
+The net index weights every provision equally. To see whether that hides
+important structure, we built a state × law-class matrix for 2024, scoring each
+restrictive provision +1 and each permissive provision −1 (`law_class_matrix()`),
+and ran a principal component analysis on the scaled columns.
+
+```{r pca-scree, fig.height = 3.5}
+scree <- data.frame(pc = seq_along(ve), share = ve)[1:8, ]
+ggplot(scree, aes(factor(pc), share)) + geom_col(fill = "#0072B2") +
+  scale_y_continuous(labels = scales::percent) +
+  labs(x = "Principal component", y = "Share of variance",
+       title = "Variance explained by each principal component (2024)") +
+  theme_minimal()
+```
+
+```{r pca-biplot, fig.height = 6}
+scores <- data.frame(abb = rownames(pca$x), PC1 = pca$x[, 1], PC2 = pca$x[, 2])
+scores$region <- state_region(scores$abb)
+ggplot(scores, aes(PC1, PC2, colour = region, label = abb)) +
+  geom_text(size = 3.2, fontface = "bold") +
+  labs(x = paste0("PC1 (", pct(ve[1]), "): overall restrictiveness"),
+       y = paste0("PC2 (", pct(ve[2]), "): carry laws vs. other laws"),
+       colour = "Census region", title = "State legislative profiles, 2024") +
+  theme_minimal()
+```
+
+```{r pca-loadings}
+load <- data.frame(law_class = rownames(pca$rotation),
+                   PC1 = round(pca$rotation[, 1], 2), PC2 = round(pca$rotation[, 2], 2))
+DT::datatable(load[order(-load$PC1), ], rownames = FALSE,
+              options = list(pageLength = 10, dom = "tp"),
+              caption = "Loadings of each law class on the first two components")
+```
+
+**PC1** (`r pct(ve["PC1"])` of variance) loads positively on almost every
+class, most strongly on sales restrictions, reporting of lost or stolen
+firearms, dealer licensing, prohibited-possessor and permit-to-purchase laws.
+It is essentially an "overall restrictiveness" axis and correlates
+`r round(pc1_net_cor, 2)` with the net index. **PC2** (`r pct(ve["PC2"])`)
+contrasts concealed- and open-carry laws, plus campus carry and training
+requirements, with state preemption of local law, firearm removal at
+domestic-violence scenes and K-12 rules. It separates states that differ mainly in how they regulate
+carrying a gun. The first component dominates and the next ones are small, so
+for the mortality analysis we use the net index (and PC1 as a check) rather
+than many separate law classes.
+
+## Exposures carried into the mortality analysis
+
+The companion vignette recomputes this panel with
+`restrictiveness_panel(gunleg, 2005:2024)` and uses:
+
+- `net_index` as the main exposure,
+- PC1 scores as an alternative exposure that weights law classes by the data
+  (each year's law-class matrix projected onto the 2024 components),
+- an index rebuilt without the flagged records, as a sensitivity analysis,
+- adoption dates of specific laws, such as permitless carry, to define
+  "treated" states for a difference-in-differences comparison.
+
+## Limitations
+
+- **Counting is not weighting.** A minor amendment and a major new regime each
+  count as one provision. PCA weights classes empirically but cannot judge the
+  strength of individual statutes.
+- **Coding of direction.** `Effect` describes the direction of a change. We
+  treat it as describing the provision in force. This mostly holds, but it can
+  misclassify, as with record `TX1051`.
+- **Law on the books only.** The database records statutes, not enforcement,
+  court rulings, or local ordinances, and it excludes federal law by our choice.
+- **Coverage.** RAND codes a defined set of law classes, so other relevant
+  policies, such as funding for violence-intervention programs, are not
+  measured.
+
+## References
+
+::: {#refs}
+:::
+
+This analysis used R [@rcore] with ggplot2 [@ggplot2], plotly [@plotly] and DT
+[@DT].
